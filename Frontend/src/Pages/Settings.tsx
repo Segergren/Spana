@@ -7,6 +7,7 @@ import AddAccount from '../Components/AddAccount';
 import HiddenChannels from '../Components/HiddenChannels';
 import Interests from '../Components/Interests';
 import AiSettings from '../Components/AiSettings';
+import SubtitleSettings from '../Components/SubtitleSettings';
 import Field from '../Components/Field';
 import { enhanceEnabled, setEnhanceEnabled, subscribeEnhance } from '../lib/videoRenderer';
 
@@ -275,6 +276,8 @@ export default function Settings() {
             </button>
           </Field>
         </Section>
+
+        <SubtitleSettings settings={boot.settings} save={save} />
 
         <AiSettings settings={boot.settings} save={save} />
 

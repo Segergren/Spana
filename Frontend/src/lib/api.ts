@@ -163,6 +163,12 @@ export interface AppSettings {
   contentLanguageAuto: string;
   updateChannel: 'stable' | 'beta';
   ai: AiSettings;
+  /** Only the end of the key, or null when none is saved. */
+  sonioxKey?: string | null;
+  liveSubtitlesOn: boolean;
+  /** Language live subtitles are shown in; empty follows the viewer's own language. */
+  liveSubtitleLanguage: string;
+  liveSubtitleLanguages: string[];
 }
 
 export type AiProvider = 'claude' | 'openai' | 'deepseek';
@@ -257,6 +263,13 @@ export interface PlayerState {
   subtitleTrack: number;
   behindLiveMs?: number;
   pausedAt?: number | null;
+}
+
+export interface Captions {
+  text: string;
+  /** Characters dropped from the start of the running caption so far. */
+  base?: number;
+  error?: string | null;
 }
 
 export interface UpdateState {
@@ -477,6 +490,7 @@ export const api = {
   aiModels: (provider: AiProvider) =>
     request<{ models: AiModel[]; error?: string }>('GET', `/api/ai/models?provider=${provider}`),
   saveAiKey: (provider: AiProvider, key: string) => request<Bootstrap>('POST', '/api/ai/key', { provider, key }),
+  saveSonioxKey: (key: string) => request<Bootstrap>('POST', '/api/soniox/key', { key }),
   library: () => request<Library>('GET', '/api/library'),
   toggleFavorite: (entry: LibraryEntry) =>
     request<{ favorite: boolean }>('POST', '/api/favorite', entry),

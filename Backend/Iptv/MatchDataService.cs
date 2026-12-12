@@ -720,6 +720,14 @@ public static class MatchDataService
         return new MatchContext(resolved, NameOf(resolved) ?? key, CountryOf(resolved), sport, null, null);
     }
 
+    // The scored match a programme shows: a FotMob match id, or an ESPN event id with its league path.
+    internal static (string Source, string Id, string? League)? ScoredMatch(IReadOnlyList<ProgramTitle.TeamKey> teams, long start)
+    {
+        if (FindIn(_fotmob, teams, start) is { MatchId: { } fm }) return ("fotmob", fm, null);
+        if (EspnService.Find(teams, start, null) is { } es && es.game.M.MatchId is { } id) return ("espn", id, es.game.League.Path);
+        return null;
+    }
+
     // Guide entries such as "Fotboll: Allsvenskan" on "TV4 Sport Live 2" are matched to the schedule broadcast on that channel.
     internal static ExternalMatch? OnChannel(string channelKey, long start)
     {

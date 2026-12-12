@@ -6,6 +6,7 @@ using Spana.Backend.Cast;
 using Spana.Backend.Core;
 using Spana.Backend.Iptv;
 using Spana.Backend.Player;
+using Spana.Backend.Subtitles;
 
 namespace Spana.Backend.Api;
 
@@ -37,6 +38,11 @@ internal static class Routes
     private sealed class AiKeyBody
     {
         public string Provider { get; set; } = "";
+        public string Key { get; set; } = "";
+    }
+
+    private sealed class KeyBody
+    {
         public string Key { get; set; } = "";
     }
 
@@ -222,6 +228,11 @@ internal static class Routes
                 await ApiServer.WriteJson(res, await AiModelList(req.QueryString["provider"] ?? SettingsService.Current.Ai.Provider));
                 return;
 
+            case "soniox" when method == "POST" && parts.ElementAtOrDefault(1) == "key":
+                await SaveSonioxKey(await ApiServer.ReadJson<KeyBody>(req));
+                await ApiServer.WriteJson(res, Bootstrap());
+                break;
+
             case "ai" when method == "POST" && parts.ElementAtOrDefault(1) == "key":
                 await SaveAiKey(await ApiServer.ReadJson<AiKeyBody>(req));
                 await ApiServer.WriteJson(res, Bootstrap());
@@ -278,7 +289,11 @@ internal static class Routes
                     s.Ai.Reasoning,
                     reasoningDefaults = AiClient.Providers.ToDictionary(p => p, AiClient.DefaultReasoning),
                     reasoningLevels = AiClient.Providers.ToDictionary(p => p, AiClient.ReasoningLevels)
-                }
+                },
+                sonioxKey = s.SonioxKey.Length == 0 ? null : s.SonioxKey.Length > 8 ? "..." + s.SonioxKey[^4..] : "saved",
+                s.LiveSubtitlesOn,
+                s.LiveSubtitleLanguage,
+                liveSubtitleLanguages = LiveSubtitles.Languages
             },
             catalogs = active != null ? CatalogService.GetStatus(active) : []
         };
@@ -324,6 +339,23 @@ internal static class Routes
         }
         SettingsService.Save();
         AiPicks.SettingsChanged();
+    }
+
+    private static async Task SaveSonioxKey(KeyBody body)
+    {
+        var s = SettingsService.Current;
+        string key = body.Key.Trim();
+        if (key.Length > 0)
+        {
+            if (key.Length < 20 || key.Any(char.IsWhiteSpace)) throw new ApiError(400, "That does not look like an API key.");
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            try { await LiveSubtitles.Verify(key, cts.Token); }
+            catch (SonioxException e) { throw new ApiError(400, e.Message); }
+            catch (Exception) { throw new ApiError(400, "Could not reach Soniox."); }
+        }
+        s.SonioxKey = key;
+        SettingsService.Save();
+        PlayerService.LiveSubtitlesChanged();
     }
 
     private static async Task<object> AddAccount(AddAccountBody body)
@@ -405,6 +437,7 @@ internal static class Routes
     private static void UpdateSettings(Dictionary<string, JsonElement> patch)
     {
         var s = SettingsService.Current;
+        bool subtitlesChanged = false;
         foreach (var (key, v) in patch)
         {
             switch (key)
@@ -456,12 +489,24 @@ internal static class Routes
                     }
                     AiPicks.SettingsChanged();
                     break;
+                case "liveSubtitleLanguage":
+                    {
+                        string code = v.GetString()?.Trim().ToLowerInvariant() ?? "";
+                        s.LiveSubtitleLanguage = LiveSubtitles.Languages.Contains(code) ? code : "";
+                        subtitlesChanged = true;
+                        break;
+                    }
+                case "liveSubtitlesOn":
+                    s.LiveSubtitlesOn = v.GetBoolean();
+                    subtitlesChanged = true;
+                    break;
                 case "updateChannel":
                     s.UpdateChannel = v.GetString() == "beta" ? "beta" : "stable";
                     UpdateService.ChannelChanged();
                     break;
             }
         }
+        if (subtitlesChanged) PlayerService.LiveSubtitlesChanged();
         SettingsService.Save();
         FeedCache.Invalidate();
     }

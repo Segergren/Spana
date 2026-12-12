@@ -21,6 +21,7 @@ import {
   type PlayerState,
   type UpdateState,
 } from '../lib/api';
+import { captionsStore } from '../lib/stores';
 
 export type Route =
   | { name: 'home' }
@@ -112,6 +113,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
             break;
           case 'update':
             setUpdate(msg.data);
+            break;
+          case 'captions':
+            captionsStore.set(msg.data);
             break;
           case 'fullscreen':
             setFullscreenState(msg.data.enabled);

@@ -47,6 +47,7 @@ import {
 } from '../lib/videoRenderer';
 import { SafeImg } from './Cards';
 import { CastButton, CastOverlay } from './Cast';
+import { CaptionOverlay, SubtitleList, SubtitleRow, SubtitleToggle } from './LiveSubtitles';
 import { useSlots, zap, zapStore } from '../lib/stores';
 import { useCast, useFullscreen, useNav, usePlayer } from '../Context/AppContext';
 
@@ -185,11 +186,21 @@ export default function VideoLayer() {
           <StatusOverlay state={state} hasFrame={started} />
         ))}
       {mode === 'full' && (
-        <FullControls state={state} fullscreen={fullscreen} setFullscreen={setFullscreen} />
+        <FullControls
+          state={state}
+          fullscreen={fullscreen}
+          setFullscreen={setFullscreen}
+          width={box.w}
+          height={box.h}
+          captions={!casting}
+        />
       )}
       {mode === 'embed' && (
         <EmbedControls
           state={state}
+          width={box.w}
+          height={box.h}
+          captions={!casting}
           onExpand={() => nav.go({ name: 'player' })}
           onFullscreen={() => {
             nav.go({ name: 'player' });
@@ -220,7 +231,10 @@ function StatusOverlay({ state, hasFrame }: { state: PlayerState; hasFrame: bool
   }
   if (state.status === 'ended') return null;
   // Live streams often report playing before their first picture arrives, so loading lasts until it does.
-  const loading = state.status === 'opening' || state.status === 'buffering' || (!hasFrame && state.status !== 'paused');
+  const loading =
+    state.status === 'opening' ||
+    state.status === 'buffering' ||
+    (!hasFrame && state.status !== 'paused');
   if (!loading && hasFrame) return null;
   const logo = !hasFrame ? img(state.item?.icon) : undefined;
   return (
@@ -231,7 +245,9 @@ function StatusOverlay({ state, hasFrame }: { state: PlayerState; hasFrame: bool
         </div>
       )}
       {loading && (
-        <div className={`absolute inset-x-0 flex justify-center ${logo ? 'top-[calc(50%+64px)]' : 'top-1/2 -translate-y-1/2'}`}>
+        <div
+          className={`absolute inset-x-0 flex justify-center ${logo ? 'top-[calc(50%+64px)]' : 'top-1/2 -translate-y-1/2'}`}
+        >
           <div className="flex items-center gap-2 rounded-full bg-black/60 px-4 py-2 text-sm text-white/80">
             <Loader2 size={16} className="animate-spin" />
             {state.status === 'buffering' && state.buffering > 0 && state.buffering < 100
@@ -261,25 +277,44 @@ function useIdle(timeout = 2800) {
 
 function PlayerMenu() {
   const enhance = useSyncExternalStore(subscribeEnhance, enhanceEnabled);
+  const [view, setView] = useState<'main' | 'subtitles'>('main');
+  const contentRef = useRef<HTMLDivElement>(null);
+  // The clicked button disappears with the view, so focus moves to the menu first to keep it open.
+  const show = (next: 'main' | 'subtitles') => {
+    contentRef.current?.focus({ preventScroll: true });
+    setView(next);
+  };
   return (
     <div className="dropdown dropdown-top dropdown-end" onClick={(e) => e.stopPropagation()}>
       <div
         tabIndex={0}
         role="button"
+        onFocus={() => setView('main')}
         className="flex h-10 w-10 items-center justify-center rounded-full text-white hover:bg-white/15"
       >
         <Settings size={20} />
       </div>
-      <div tabIndex={0} className="dropdown-content panel z-50 mb-2 w-60 rounded-box p-2">
-        <label className="flex items-center justify-between gap-4 rounded-lg px-3 py-2.5 text-sm hover:bg-white/5">
-          Enhance video
-          <input
-            type="checkbox"
-            className="toggle toggle-primary toggle-sm"
-            checked={enhance}
-            onChange={(e) => setEnhanceEnabled(e.target.checked)}
-          />
-        </label>
+      <div
+        ref={contentRef}
+        tabIndex={0}
+        className="dropdown-content panel z-50 mb-2 w-64 rounded-box p-2 outline-none"
+      >
+        {view === 'main' ? (
+          <>
+            <label className="flex items-center justify-between gap-4 rounded-lg px-3 py-2.5 text-sm hover:bg-white/5">
+              Enhance video
+              <input
+                type="checkbox"
+                className="toggle toggle-primary toggle-sm"
+                checked={enhance}
+                onChange={(e) => setEnhanceEnabled(e.target.checked)}
+              />
+            </label>
+            <SubtitleRow onOpen={() => show('subtitles')} />
+          </>
+        ) : (
+          <SubtitleList onBack={() => show('main')} onDone={() => show('main')} />
+        )}
       </div>
     </div>
   );
@@ -563,10 +598,16 @@ function FullControls({
   state,
   fullscreen,
   setFullscreen,
+  width,
+  height,
+  captions,
 }: {
   state: PlayerState;
   fullscreen: boolean;
   setFullscreen: (v: boolean) => void;
+  width: number;
+  height: number;
+  captions: boolean;
 }) {
   const nav = useNav();
   const cast = useCast();
@@ -583,6 +624,15 @@ function FullControls({
     },
   };
   const canZap = isLive && zapStore.get().length > 1;
+  const barRef = useRef<HTMLDivElement>(null);
+  const [barHeight, setBarHeight] = useState(0);
+  useLayoutEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setBarHeight(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   return (
     <div
@@ -622,6 +672,8 @@ function FullControls({
         </div>
       </div>
 
+      {captions && <CaptionOverlay width={width} height={height} lift={show ? barHeight : 0} />}
+
       {state.status === 'paused' && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div className="flex h-20 w-20 items-center justify-center rounded-full bg-black/50">
@@ -635,7 +687,11 @@ function FullControls({
           show ? 'opacity-100' : 'opacity-0'
         }`}
       >
-        <div className={`flex flex-col gap-2 ${show ? 'pointer-events-auto' : ''}`} {...keepClicks}>
+        <div
+          ref={barRef}
+          className={`flex flex-col gap-2 ${show ? 'pointer-events-auto' : ''}`}
+          {...keepClicks}
+        >
           {isLive ? <LiveBar state={state} /> : <SeekBar state={state} />}
           <div className="flex items-center gap-1">
             <IconBtn onClick={() => player.toggle()}>
@@ -678,6 +734,7 @@ function FullControls({
                 />
               )}
               <CastButton />
+              {!casting && <SubtitleToggle />}
               {!casting && <PlayerMenu />}
               <TrackMenu
                 icon={<Languages size={20} />}
@@ -707,16 +764,23 @@ function FullControls({
 
 function EmbedControls({
   state,
+  width,
+  height,
+  captions,
   onExpand,
   onFullscreen,
 }: {
   state: PlayerState;
+  width: number;
+  height: number;
+  captions: boolean;
   onExpand: () => void;
   onFullscreen: () => void;
 }) {
   if (state.status === 'idle') return null;
   return (
     <div className="group absolute inset-0" onDoubleClick={onFullscreen}>
+      {captions && <CaptionOverlay width={width} height={height} lift={0} />}
       <div className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/80 to-transparent px-3 pb-2 pt-10 opacity-0 transition-opacity group-hover:opacity-100">
         <IconBtn onClick={() => player.toggle()}>
           {state.status === 'paused' ? (

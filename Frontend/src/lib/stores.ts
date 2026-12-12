@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { CatalogItem, Episode, PlayRequest } from './api';
+import type { Captions, CatalogItem, Episode, PlayRequest } from './api';
 import { player } from './api';
 
 function createStore<T>(initial: T) {
@@ -36,6 +36,12 @@ export function registerSlot(el: HTMLElement, mode: SlotMode) {
 
 export function useSlots() {
   return useSyncExternalStore(slotStore.subscribe, slotStore.get);
+}
+
+export const captionsStore = createStore<Captions>({ text: '' });
+
+export function useCaptions() {
+  return useSyncExternalStore(captionsStore.subscribe, captionsStore.get);
 }
 
 // Channel list the current live stream was started from, used for zapping up and down.

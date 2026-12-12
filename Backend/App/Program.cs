@@ -35,6 +35,7 @@ public static class Program
             Log.Information("Spana starting");
             SettingsService.Load();
             PlayerService.Initialize();
+            Subtitles.LiveSubtitles.Initialize();
             string baseUrl = ApiServer.Start();
             CastService.Initialize();
             UpdateService.Start();

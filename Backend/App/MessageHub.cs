@@ -20,6 +20,7 @@ public static class MessageHub
             await Send("player", Player.PlayerService.GetState());
             await Send("cast", Cast.CastService.GetState());
             await Send("update", UpdateService.GetState());
+            await Send("captions", Subtitles.LiveSubtitles.GetState());
             while (socket.State == WebSocketState.Open)
             {
                 var result = await socket.ReceiveAsync(buffer, CancellationToken.None);

@@ -58,6 +58,10 @@ public sealed class Settings
     // Audio track position the viewer picked per channel or title, so it is used again next time.
     public Dictionary<string, int> AudioChoices { get; set; } = new();
     public AiSettings Ai { get; set; } = new();
+    public string SonioxKey { get; set; } = "";
+    public bool LiveSubtitlesOn { get; set; }
+    // Language live subtitles are shown in; empty follows the viewer's own language.
+    public string LiveSubtitleLanguage { get; set; } = "";
 }
 
 public sealed class AiSettings

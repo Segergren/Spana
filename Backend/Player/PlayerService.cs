@@ -4,6 +4,7 @@ using Spana.Backend.App;
 using Spana.Backend.Cast;
 using Spana.Backend.Core;
 using Spana.Backend.Iptv;
+using Spana.Backend.Subtitles;
 
 namespace Spana.Backend.Player;
 
@@ -63,6 +64,8 @@ public static class PlayerService
     private static long _lastProgressPersist;
     private static string? _accountId;
     private static volatile bool _switching;
+    // Whether the open stream copies its audio to live subtitles.
+    private static bool _tapped;
 
     // Strong references so the GC never collects delegates libvlc still calls.
     private static MediaPlayer.LibVLCVideoFormatCb? _formatCb;
@@ -238,6 +241,13 @@ public static class PlayerService
             Sink.Clear();
             _switching = false;
             CastService.Prepare(media, req);
+            _tapped = !CastService.Active && LiveSubtitles.Wanted;
+            if (_tapped)
+            {
+                media.AddOption(LiveSubtitles.SoutOption());
+                media.AddOption(":no-sout-all");
+            }
+            LiveSubtitles.Reset();
             _mp.EnableHardwareDecoding = settings.HardwareDecoding;
             _mp.Media = media;
             media.Dispose();
@@ -303,6 +313,13 @@ public static class PlayerService
         Broadcast();
     }
 
+    // Copying the audio needs a reopened stream, so turning subtitles on restarts what is playing.
+    public static void LiveSubtitlesChanged()
+    {
+        LiveSubtitles.SettingsChanged();
+        if (LiveSubtitles.Wanted && !_tapped && !CastService.Active) Restart();
+    }
+
     // Reopens a paused-and-resumed live stream at the broadcast's current position.
     public static void GoLive()
     {
@@ -318,6 +335,7 @@ public static class PlayerService
         State.Status = "idle";
         State.Item = null;
         CastService.OnStop();
+        LiveSubtitles.Reset();
         Task.Run(() =>
         {
             _mp.Stop();
@@ -349,6 +367,7 @@ public static class PlayerService
             return;
         }
         _mp.Time = ms;
+        LiveSubtitles.Reset();
         Broadcast();
     }
 
