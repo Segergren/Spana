@@ -671,6 +671,13 @@ public static class MatchDataService
     public static TeamLeague? LeagueOf(ProgramTitle.TeamKey team) =>
         team.Core.Count > 0 && TeamLeagues.TryGetValue(NameId(team, false), out var tl) ? tl : null;
 
+    // The scores list only some leagues, so a missing match says nothing about clubs from the others.
+    private static bool ScoresCover(IReadOnlyList<ProgramTitle.TeamKey> teams)
+    {
+        var listed = _fotmob.Select(m => m.League).OfType<string>().ToHashSet();
+        return teams.Any(t => LeagueOf(t) is { } known && Canonical(known.League) is { } league && listed.Contains(league));
+    }
+
     private static bool FotMobCovers(long start) =>
         _fotmobDates.Contains(TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeMilliseconds(start), Stockholm).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
 
@@ -699,7 +706,7 @@ public static class MatchDataService
                 var g = es.game.M;
                 return new MatchContext(g.League, g.LeagueName, g.Country, g.Sport, es.swapped ? g.AwayId : g.HomeId, es.swapped ? g.HomeId : g.AwayId);
             }
-            bool notOnFotMob = FotMobCovers(start);
+            bool notOnFotMob = FotMobCovers(start) && ScoresCover(parsed.Teams);
             if (notOnFotMob)
                 return new MatchContext(null, null, null, null, null, null, true);
             var a = LeagueOf(parsed.Teams[0]);
